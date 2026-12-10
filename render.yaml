@@ -1,0 +1,63 @@
+# Render blueprint (backend API, Celery worker, Redis, PostgreSQL). Not yet deployed or verified.
+# Render's managed PostgreSQL supports the pgvector extension; the migration enables it automatically.
+databases:
+  - name: aicip-db
+    plan: basic-256mb
+    databaseName: aicip
+    user: aicip
+
+services:
+  - type: redis
+    name: aicip-redis
+    plan: starter
+    ipAllowList: []
+
+  - type: web
+    name: aicip-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase: { name: aicip-db, property: connectionString }
+      - key: REDIS_URL
+        fromService: { type: redis, name: aicip-redis, property: connectionString }
+      - fromGroup: aicip-shared
+      - key: CORS_ORIGINS
+        sync: false   # set to the Vercel frontend URL
+      - key: FRONTEND_URL
+        sync: false
+      - key: EMAIL_BACKEND
+        value: smtp
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+
+  - type: worker
+    name: aicip-worker
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerCommand: celery -A app.orchestration.celery_app worker --loglevel=info --concurrency=2
+    envVars:
+      - fromGroup: aicip-shared
+      - key: DATABASE_URL
+        fromDatabase: { name: aicip-db, property: connectionString }
+      - key: REDIS_URL
+        fromService: { type: redis, name: aicip-redis, property: connectionString }
+
+envVarGroups:
+  - name: aicip-shared
+    envVars:
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      - key: ENVIRONMENT
+        value: production

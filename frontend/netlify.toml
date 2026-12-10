@@ -1,0 +1,38 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  # The app calls /api on its own origin. Netlify forwards it to the backend (rule below).
+  VITE_API_BASE_URL = "/api"
+
+# The Python/AI backend cannot run on Netlify. Until it is hosted elsewhere, /api answers with a clear JSON message.
+# When the backend is online, replace this rule with:
+#   [[redirects]]
+#     from = "/api/*"
+#     to = "https://<backend-host>/api/:splat"
+#     status = 200
+#     force = true
+[[redirects]]
+  from = "/api/*"
+  to = "/api-unavailable.json"
+  status = 404
+  force = true
+
+# Single-page app: every other route is handled by React Router.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    X-Frame-Options = "DENY"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"
